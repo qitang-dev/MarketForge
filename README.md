@@ -112,7 +112,8 @@ MarketForge/
 │   ├── report/                    # Generated reports (not tracked)
 │   └── CMakeLists.txt
 │
-├── requirements.txt
+├── run_marketforge.py             # Unified backtesting pipeline entry point
+├── requirements.txt              # Python dependencies
 ├── .clang-format
 ├── .gitignore
 └── README.md
@@ -162,37 +163,272 @@ This design allows strategy logic to remain independent from execution and
 portfolio accounting while supporting consistent comparisons across assets,
 timeframes, and parameter configurations.
 
-## Data
+## Quick Start
 
-Large raw market datasets are not included in this repository.
+MarketForge provides a unified Python entry point for building
+the C++20 backtesting engine, preparing market data, running
+strategy experiments, and validating generated reports.
 
-The Python pipelines contain the code used to acquire, clean, validate, and
-transform the underlying datasets. Small analytical outputs may be included as
-examples of the resulting research workflow.
 
-## Building QuantLab 2.0
+### Prerequisites
 
-From the repository root:
+- Python 3.9 or later
+- CMake 3.16 or later
+- A C++20-compatible compiler
+- Git
 
-```bash
-cd quant_engine
-mkdir build
-cd build
-cmake ..
-cmake --build .
-```
-
-A compiler with C++20 support and CMake are required.
-
-## Python Environment
-
-Install the Python dependencies with:
+For Ubuntu or WSL2:
 
 ```bash
-pip install -r requirements.txt
+sudo apt update
+sudo apt install -y git build-essential cmake python3 python3-venv
+```
+> No API keys, external market data, or third-party Python packages are required to run the demo.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/qitang-dev/MarketForge.git
+cd MarketForge
 ```
 
-A virtual environment is recommended.
+### Run the Demo
+
+```bash
+python3 run_marketforge.py demo
+```
+
+The demo automatically:
+
+1. Configures and builds the QuantLab C++ engine.
+2. Generates synthetic daily and 5-minute OHLCV data.
+3. Validates the input datasets.
+4. Executes backtests across all configured instruments and strategies.
+5. Generates and verifies the resulting performance reports.
+
+The demo requires no external market-data downloads or
+third-party Python packages.
+
+Synthetic market data is used exclusively to demonstrate the
+functionality of the backtesting engine.
+
+### Expected Results
+
+| Configuration | Value |
+|---|---:|
+| Instruments | 16 |
+| Timeframes | 2 |
+| Strategies | 3 |
+| Parameter configurations per strategy | 3 |
+| Total backtest experiments | 288 |
+| Backtest summary reports | 96 |
+
+A successful execution ends with a message similar to:
+
+```text
+Verified 96 summaries in .../report/backtest_summary
+```
+
+## Execution Workflow
+
+```mermaid
+flowchart TD
+    A[run_marketforge.py] --> B[Build or Load QuantLab]
+    B --> C{Execution Mode}
+
+    C -->|demo| D[Synthetic Data]
+    C -->|existing| E[Prepared CSV Files]
+    C -->|raw| F[Cached Raw Data]
+    C -->|fetch| G[AKShare and BaoStock]
+
+    G --> H[Python Data Cleaning]
+    F --> H
+
+    D --> I[Input Validation]
+    E --> I
+    H --> I
+
+    I --> J[C++20 Backtesting Engine]
+    J --> K[Strategy Evaluation]
+    K --> L[Parameter Sensitivity Analysis]
+    L --> M[Performance Reports]
+    M --> N[Output Verification]
+```
+
+MarketForge provides four execution modes through
+`run_marketforge.py`.
+
+All commands should be executed from the repository root.
+
+| Mode | Data Source | Internet Required |
+|---|---|---|
+| `demo` | Synthetic market data | No |
+| `existing` | Existing QuantLab input datasets | No |
+| `raw` | Locally cached raw market data | No |
+| `fetch` | Online market-data providers | Yes |
+
+### 1. Python Environment
+
+The `raw` and `fetch` modes require additional Python packages.
+
+Create and activate a virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Install the project dependencies:
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+### 2. Demo Mode
+
+Run the backtesting engine using automatically generated
+synthetic market data.
+
+```bash
+python3 run_marketforge.py demo
+```
+
+This mode is intended for first-time users, build verification,
+and functional demonstrations.
+
+### 3. Existing Data Mode
+
+Run backtests using previously prepared QuantLab datasets.
+
+```bash
+python3 run_marketforge.py existing
+```
+
+Expected input directory structure:
+
+```text
+quant_engine/data/
+├── daily/
+│   ├── sh600231_daily_qfq.csv
+│   └── ...
+└── min5/
+    ├── sh600231_min5_qfq.csv
+    └── ...
+```
+
+This mode requires all configured instruments and both
+timeframes to be available locally.
+
+### 4. Raw Data Mode
+
+Reprocess locally cached raw market data using the existing
+Python data-cleaning functions.
+
+```bash
+python3 run_marketforge.py raw
+```
+
+Expected raw data directories:
+
+```text
+market_data_pipeline/data/raw/qfq/
+minute_kline/data/minute/raw/qfq/
+```
+
+The pipeline cleans the raw datasets, prepares engine-compatible
+CSV files, validates the inputs, and executes the backtests.
+
+### 5. Online Data Mode
+
+Download market data from external providers and execute the
+complete market-data preparation and backtesting workflow.
+
+```bash
+python3 run_marketforge.py fetch
+```
+
+| Data | Provider | Frequency |
+|---|---|---|
+| A-share historical prices | AKShare | Daily |
+| A-share intraday prices | BaoStock | 5 minutes |
+
+The pipeline retrieves forward-adjusted market data and applies
+the existing data-cleaning functions before running QuantLab.
+
+This mode requires an active internet connection and access
+to the corresponding data providers. Availability and historical
+coverage depend on the external APIs.
+
+### 6. Manual C++ Build
+
+The QuantLab engine can also be compiled independently.
+
+```bash
+cmake -S quant_engine -B quant_engine/build -DCMAKE_BUILD_TYPE=Release
+cmake --build quant_engine/build -j 2
+```
+
+To reuse an existing executable and skip automatic compilation:
+
+```bash
+python3 run_marketforge.py demo --exe quant_engine/build/quantlab
+```
+
+The `--exe` option is supported by all four execution modes.
+
+### 7. Generated Reports
+
+Each execution creates an independent directory under:
+
+```text
+quant_engine/report/runs/
+```
+
+Example output structure:
+
+```text
+demo-xxxxxxxx/
+├── data/
+│   ├── daily/
+│   └── min5/
+├── report/
+│   ├── backtest_summary/
+│   ├── strategy_parameter_sensitivity/
+│   ├── best_equity_history/
+│   └── best_trade_history/
+└── engine.log
+```
+
+Each run maintains its own input datasets and generated reports
+to preserve previous experiment results.
+
+The generated reports include:
+
+- Backtest performance summaries
+- Strategy parameter sensitivity analysis
+- Equity history
+- Trade history
+
+### 8. Command-Line Help
+
+```bash
+python3 run_marketforge.py --help
+```
+
+## Data Management
+
+Large historical market datasets and generated backtesting
+reports are excluded from version control.
+
+The repository includes the source code required to prepare
+market data and execute the backtesting workflow.
+
+Users can run the synthetic demonstration immediately after
+installing the required build tools or retrieve historical
+market data through the online data pipeline.
+
+Backtest results may vary depending on the available historical
+data, adjustment factors, and selected observation periods.
 
 ## Development Log
 

@@ -9,8 +9,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-include_directories(${PROJECT_SOURCE_DIR}/quant_engine/include)
-
 set(SOURCES
     src/main.cpp
     src/strategy/moving_average_strategy.cpp
@@ -36,6 +34,12 @@ set(SOURCES
 add_executable(
     quantlab
     ${SOURCES}
+)
+
+target_include_directories(
+    quantlab
+    PRIVATE
+    ${PROJECT_SOURCE_DIR}/include
 )
 
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
